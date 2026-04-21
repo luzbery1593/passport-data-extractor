@@ -25,3 +25,12 @@ def save_extraction_result(document_id: str, result: dict) -> Path:
     result_path.write_text(json.dumps(result, indent=2), encoding="utf-8")
 
     return result_path
+
+
+def load_extraction_result(document_id: str) -> dict | None:
+    result_path = RESULTS_DIR / f"{document_id}.json"
+
+    if not result_path.exists():
+        return None
+
+    return json.loads(result_path.read_text(encoding="utf-8"))

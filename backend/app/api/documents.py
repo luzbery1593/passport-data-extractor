@@ -2,7 +2,12 @@ from fastapi import APIRouter, File, HTTPException, UploadFile, status
 
 from app.core.file_validation import ALLOWED_DOCUMENT_EXTENSIONS, get_file_extension, is_allowed_document
 from app.schemas.document import DocumentExtractionResponse
-from app.services.document_storage import create_document_id, save_extraction_result, save_uploaded_document
+from app.services.document_storage import (
+    create_document_id,
+    load_extraction_result,
+    save_extraction_result,
+    save_uploaded_document,
+)
 from app.services.field_extractor import extract_structured_fields
 from app.services.image_ocr_extractor import extract_text_from_image_bytes
 from app.services.pdf_text_extractor import extract_text_from_pdf_bytes
@@ -67,3 +72,16 @@ async def extract_document(file: UploadFile = File(...)):
     save_extraction_result(document_id, response.model_dump())
 
     return response
+
+
+@router.get("/{document_id}", response_model=DocumentExtractionResponse)
+def get_document_result(document_id: str):
+    result = load_extraction_result(document_id)
+
+    if not result:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Document result not found.",
+        )
+
+    return DocumentExtractionResponse(**result)
