@@ -2,6 +2,7 @@ from fastapi import APIRouter, File, HTTPException, UploadFile, status
 
 from app.core.file_validation import ALLOWED_DOCUMENT_EXTENSIONS, get_file_extension, is_allowed_document
 from app.schemas.document import DocumentExtractionResponse
+from app.schemas.extracted_fields import DocumentFieldsUpdate, ExtractedField
 from app.services.document_storage import (
     create_document_id,
     load_extraction_result,
@@ -85,3 +86,29 @@ def get_document_result(document_id: str):
         )
 
     return DocumentExtractionResponse(**result)
+
+
+@router.patch("/{document_id}/fields", response_model=DocumentExtractionResponse)
+def update_document_fields(document_id: str, fields_update: DocumentFieldsUpdate):
+    result = load_extraction_result(document_id)
+
+    if not result:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Document result not found.",
+        )
+
+    response = DocumentExtractionResponse(**result)
+    updates = fields_update.model_dump(exclude_none=True)
+
+    for field_name, value in updates.items():
+        setattr(
+            response.fields,
+            field_name,
+            ExtractedField(value=value, confidence=1.0, source="manual"),
+        )
+
+    response.status = "reviewed"
+    save_extraction_result(document_id, response.model_dump())
+
+    return response
