@@ -22,6 +22,7 @@ numpy==2.4.4
 opencv-python==4.13.0.92
 packaging==26.1
 pillow==12.2.0
+pycountry==26.2.16
 pydantic==2.13.3
 pydantic-extra-types==2.11.1
 pydantic-settings==2.14.0
