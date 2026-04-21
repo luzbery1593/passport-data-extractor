@@ -1,9 +1,20 @@
 from fastapi import APIRouter, File, HTTPException, UploadFile, status
 
 from app.core.file_validation import ALLOWED_DOCUMENT_EXTENSIONS, get_file_extension, is_allowed_document
+from app.services.image_ocr_extractor import extract_text_from_image_bytes
 from app.services.pdf_text_extractor import extract_text_from_pdf_bytes
 
 router = APIRouter(prefix="/api/documents", tags=["documents"])
+
+IMAGE_EXTENSIONS = {
+    ".jpg",
+    ".jpeg",
+    ".png",
+    ".tif",
+    ".tiff",
+    ".bmp",
+    ".webp",
+}
 
 
 @router.post("/extract")
@@ -20,8 +31,16 @@ async def extract_document(file: UploadFile = File(...)):
 
     extracted_text = ""
 
-    if extension == ".pdf":
-        extracted_text = extract_text_from_pdf_bytes(content)
+    try:
+        if extension == ".pdf":
+            extracted_text = extract_text_from_pdf_bytes(content)
+        elif extension in IMAGE_EXTENSIONS:
+            extracted_text = extract_text_from_image_bytes(content)
+    except ValueError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(error),
+        ) from error
 
     return {
         "filename": file.filename,
