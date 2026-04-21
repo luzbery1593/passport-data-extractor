@@ -34,3 +34,13 @@ def load_extraction_result(document_id: str) -> dict | None:
         return None
 
     return json.loads(result_path.read_text(encoding="utf-8"))
+
+
+def list_extraction_results() -> list[dict]:
+    results: list[dict] = []
+
+    for result_path in sorted(RESULTS_DIR.glob("*.json")):
+        result = json.loads(result_path.read_text(encoding="utf-8"))
+        results.append(result)
+
+    return results

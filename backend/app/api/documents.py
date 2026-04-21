@@ -5,6 +5,7 @@ from app.schemas.document import DocumentExtractionResponse
 from app.schemas.extracted_fields import DocumentFieldsUpdate, ExtractedField
 from app.services.document_storage import (
     create_document_id,
+    list_extraction_results,
     load_extraction_result,
     save_extraction_result,
     save_uploaded_document,
@@ -73,6 +74,13 @@ async def extract_document(file: UploadFile = File(...)):
     save_extraction_result(document_id, response.model_dump())
 
     return response
+
+
+@router.get("", response_model=list[DocumentExtractionResponse])
+def list_document_results():
+    results = list_extraction_results()
+
+    return [DocumentExtractionResponse(**result) for result in results]
 
 
 @router.get("/{document_id}", response_model=DocumentExtractionResponse)
