@@ -76,16 +76,20 @@ def _extract_mrz_fields(text: str) -> dict[str, str | None]:
     normalized = _normalize_ocr_text(text)
 
     name_match = re.search(r"P<([A-Z]{3})([A-Z<]{8,})", normalized)
-    document_match = re.search(r"([A-Z0-9]{7,9})[A-Z0-9<]{0,2}(ECU|ESP|USA|COL|PER|VEN)(\d{6})[A-Z<](\d{6})", normalized)
+    mrz_line_match = re.search(
+        r"([A-Z0-9]{8,9})<*\d?([A-Z]{3})(\d{6})\d?([MF<])(\d{6})",
+        normalized,
+    )
 
     country_code = name_match.group(1) if name_match else None
+    nationality_code = mrz_line_match.group(2) if mrz_line_match else country_code
 
     return {
         "full_name": _format_mrz_name(name_match.group(2)) if name_match else None,
-        "document_number": document_match.group(1).replace("<", "") if document_match else None,
-        "date_of_birth": _parse_mrz_date(document_match.group(3)) if document_match else None,
-        "nationality": COUNTRY_CODES.get(document_match.group(2) if document_match else country_code or ""),
-        "expiration_date": _parse_mrz_date(document_match.group(4)) if document_match else None,
+        "document_number": mrz_line_match.group(1).replace("<", "") if mrz_line_match else None,
+        "date_of_birth": _parse_mrz_date(mrz_line_match.group(3)) if mrz_line_match else None,
+        "nationality": COUNTRY_CODES.get(nationality_code or ""),
+        "expiration_date": _parse_mrz_date(mrz_line_match.group(5)) if mrz_line_match else None,
     }
 
 
