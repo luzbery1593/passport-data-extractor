@@ -39,11 +39,13 @@ def _extract_ocr_text(document: fitz.Document) -> str:
     return "\n\n".join(pages_text)
 
 
-def extract_text_from_pdf_bytes(file_bytes: bytes) -> str:
+def extract_text_from_pdf_bytes(file_bytes: bytes) -> tuple[str, str]:
     document = fitz.open(stream=file_bytes, filetype="pdf")
 
     native_text = _extract_native_text(document)
     if native_text:
-        return native_text
+        return native_text, "pdf_native_text"
 
-    return _extract_ocr_text(document)
+    ocr_text = _extract_ocr_text(document)
+
+    return ocr_text, "pdf_ocr_fallback"

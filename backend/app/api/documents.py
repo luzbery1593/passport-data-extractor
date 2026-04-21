@@ -32,12 +32,14 @@ async def extract_document(file: UploadFile = File(...)):
     extension = get_file_extension(file.filename)
 
     extracted_text = ""
+    extraction_method = "unsupported"
 
     try:
         if extension == ".pdf":
-            extracted_text = extract_text_from_pdf_bytes(content)
+            extracted_text, extraction_method = extract_text_from_pdf_bytes(content)
         elif extension in IMAGE_EXTENSIONS:
             extracted_text = extract_text_from_image_bytes(content)
+            extraction_method = "image_ocr"
     except ValueError as error:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -52,6 +54,7 @@ async def extract_document(file: UploadFile = File(...)):
         size_bytes=len(content),
         extension=extension,
         status="processed",
+        extraction_method=extraction_method,
         extracted_text=extracted_text,
         text_length=len(extracted_text),
         fields=fields,

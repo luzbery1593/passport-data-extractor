@@ -9,6 +9,7 @@ class DocumentExtractionResponse(BaseModel):
     size_bytes: int
     extension: str
     status: str
+    extraction_method: str
     extracted_text: str
     text_length: int
     fields: ExtractedDocumentFields
