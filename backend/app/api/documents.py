@@ -1,6 +1,7 @@
 from fastapi import APIRouter, File, HTTPException, UploadFile, status
 
 from app.core.file_validation import ALLOWED_DOCUMENT_EXTENSIONS, get_file_extension, is_allowed_document
+from app.schemas.document import DocumentExtractionResponse
 from app.services.image_ocr_extractor import extract_text_from_image_bytes
 from app.services.pdf_text_extractor import extract_text_from_pdf_bytes
 
@@ -17,7 +18,7 @@ IMAGE_EXTENSIONS = {
 }
 
 
-@router.post("/extract")
+@router.post("/extract", response_model=DocumentExtractionResponse)
 async def extract_document(file: UploadFile = File(...)):
     if not file.filename or not is_allowed_document(file.filename):
         allowed_extensions = ", ".join(sorted(ALLOWED_DOCUMENT_EXTENSIONS))
@@ -42,12 +43,12 @@ async def extract_document(file: UploadFile = File(...)):
             detail=str(error),
         ) from error
 
-    return {
-        "filename": file.filename,
-        "content_type": file.content_type,
-        "size_bytes": len(content),
-        "extension": extension,
-        "status": "processed",
-        "extracted_text": extracted_text,
-        "text_length": len(extracted_text),
-    }
+    return DocumentExtractionResponse(
+        filename=file.filename,
+        content_type=file.content_type,
+        size_bytes=len(content),
+        extension=extension,
+        status="processed",
+        extracted_text=extracted_text,
+        text_length=len(extracted_text),
+    )

@@ -1,0 +1,11 @@
+from pydantic import BaseModel
+
+
+class DocumentExtractionResponse(BaseModel):
+    filename: str
+    content_type: str | None
+    size_bytes: int
+    extension: str
+    status: str
+    extracted_text: str
+    text_length: int
