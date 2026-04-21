@@ -167,10 +167,18 @@ h2 {
   line-height: 1.5;
 }
 
-.upload-box button,
+.upload-box input {
+  display: none;
+}
+
+.upload-button,
 .secondary-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-height: 42px;
   padding: 0 16px;
+  border: 0;
   border-radius: 8px;
   background: #173f2c;
   color: #ffffff;
@@ -201,10 +209,12 @@ h2 {
 
 .preview-body {
   min-height: 120px;
+  max-height: 310px;
   padding: 16px;
   font-family: "SFMono-Regular", Consolas, monospace;
   font-size: 0.84rem;
   line-height: 1.7;
+  overflow: auto;
   overflow-wrap: anywhere;
 }
 
@@ -219,6 +229,12 @@ h2 {
 .secondary-button {
   background: #e8efe9;
   color: #173f2c;
+}
+
+.secondary-button:disabled,
+.upload-box:has(input:disabled) .upload-button {
+  cursor: not-allowed;
+  opacity: 0.64;
 }
 
 .fields-list {
@@ -254,9 +270,24 @@ h2 {
   color: #14261d;
 }
 
+.field-row input:disabled {
+  background: #f1f4ef;
+  color: #7a887f;
+}
+
 .field-row small {
   color: #60766a;
   font-size: 0.78rem;
+}
+
+.error-message {
+  margin: 14px 0 0;
+  padding: 12px 14px;
+  border: 1px solid rgba(150, 45, 45, 0.22);
+  border-radius: 8px;
+  background: #fff3f1;
+  color: #8b2d2d;
+  font-weight: 700;
 }
 
 @media (max-width: 900px) {

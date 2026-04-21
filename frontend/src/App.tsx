@@ -1,40 +1,100 @@
+import { ChangeEvent, useMemo, useState } from "react";
 import { FileCheck2, FileSearch, ShieldCheck, UploadCloud } from "lucide-react";
 import "./App.css";
+import {
+  DocumentExtractionResponse,
+  ExtractedDocumentFields,
+  extractDocument,
+  updateDocumentFields,
+} from "./services/documentsApi";
 
-const extractedFields = [
-  {
-    label: "Full name",
-    value: "Luisa Bernardita Zambrano Rodriguez",
-    confidence: "90%",
-    source: "MRZ",
-  },
-  {
-    label: "Document number",
-    value: "B00700768",
-    confidence: "92%",
-    source: "MRZ",
-  },
-  {
-    label: "Date of birth",
-    value: "1993-04-15",
-    confidence: "88%",
-    source: "MRZ",
-  },
-  {
-    label: "Nationality",
-    value: "Ecuadorian",
-    confidence: "86%",
-    source: "MRZ",
-  },
-  {
-    label: "Expiration date",
-    value: "2035-04-25",
-    confidence: "88%",
-    source: "MRZ",
-  },
-];
+const fieldLabels: Record<keyof ExtractedDocumentFields, string> = {
+  full_name: "Full name",
+  document_number: "Document number",
+  date_of_birth: "Date of birth",
+  nationality: "Nationality",
+  expiration_date: "Expiration date",
+};
+
+const emptyFieldValues: Record<keyof ExtractedDocumentFields, string> = {
+  full_name: "",
+  document_number: "",
+  date_of_birth: "",
+  nationality: "",
+  expiration_date: "",
+};
 
 function App() {
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [result, setResult] = useState<DocumentExtractionResponse | null>(null);
+  const [fieldValues, setFieldValues] = useState(emptyFieldValues);
+  const [isExtracting, setIsExtracting] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
+
+  const detectedDocument = useMemo(() => {
+    if (!result?.extracted_text) {
+      return "Waiting for upload";
+    }
+
+    return result.extracted_text.toLowerCase().includes("passport") ||
+      result.extracted_text.toLowerCase().includes("pasaporte")
+      ? "Passport"
+      : "Document";
+  }, [result]);
+
+  function syncFields(response: DocumentExtractionResponse) {
+    setFieldValues({
+      full_name: response.fields.full_name.value ?? "",
+      document_number: response.fields.document_number.value ?? "",
+      date_of_birth: response.fields.date_of_birth.value ?? "",
+      nationality: response.fields.nationality.value ?? "",
+      expiration_date: response.fields.expiration_date.value ?? "",
+    });
+  }
+
+  async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+
+    if (!file) {
+      return;
+    }
+
+    setSelectedFile(file);
+    setResult(null);
+    setErrorMessage("");
+    setIsExtracting(true);
+
+    try {
+      const response = await extractDocument(file);
+      setResult(response);
+      syncFields(response);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "Unexpected extraction error.");
+    } finally {
+      setIsExtracting(false);
+    }
+  }
+
+  async function handleSaveReview() {
+    if (!result) {
+      return;
+    }
+
+    setErrorMessage("");
+    setIsSaving(true);
+
+    try {
+      const response = await updateDocumentFields(result.document_id, fieldValues);
+      setResult(response);
+      syncFields(response);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "Unexpected review error.");
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
   return (
     <main className="app-shell">
       <section className="topbar">
@@ -53,7 +113,7 @@ function App() {
           <FileSearch size={22} />
           <div>
             <span>Extraction method</span>
-            <strong>PDF OCR fallback</strong>
+            <strong>{result?.extraction_method.replaceAll("_", " ") ?? "No document yet"}</strong>
           </div>
         </article>
 
@@ -61,7 +121,7 @@ function App() {
           <FileCheck2 size={22} />
           <div>
             <span>Detected document</span>
-            <strong>Passport</strong>
+            <strong>{detectedDocument}</strong>
           </div>
         </article>
 
@@ -69,28 +129,39 @@ function App() {
           <ShieldCheck size={22} />
           <div>
             <span>Review status</span>
-            <strong>Needs review</strong>
+            <strong>{result?.status ?? "Pending"}</strong>
           </div>
         </article>
       </section>
 
       <section className="workspace-grid">
         <article className="upload-panel">
-          <div className="upload-box">
+          <label className="upload-box">
             <UploadCloud size={40} />
-            <h2>Upload a document</h2>
+            <h2>{isExtracting ? "Processing document" : "Upload a document"}</h2>
             <p>PDF, JPG, PNG, TIFF, BMP, WEBP, HEIC or HEIF</p>
-            <button type="button">Choose file</button>
-          </div>
+            <span className="upload-button">{isExtracting ? "Reading file..." : "Choose file"}</span>
+            <input
+              accept=".pdf,.jpg,.jpeg,.png,.tif,.tiff,.bmp,.webp,.heic,.heif"
+              disabled={isExtracting}
+              onChange={handleFileChange}
+              type="file"
+            />
+          </label>
+
+          {errorMessage ? <p className="error-message">{errorMessage}</p> : null}
 
           <div className="document-preview">
             <div className="preview-header">
               <span>Current file</span>
-              <strong>PASSPORT.pdf</strong>
+              <strong>{selectedFile?.name ?? "No file selected"}</strong>
             </div>
             <div className="preview-body">
-              <p>P&lt;ECUZAMBRANO&lt;RODRIGUEZ&lt;&lt;LUISA&lt;BERNARDITA&lt;&lt;&lt;</p>
-              <p>B00700768&lt;7ECU9304158F3504255...</p>
+              {result?.extracted_text ? (
+                <p>{result.extracted_text}</p>
+              ) : (
+                <p>Extracted text will appear here after processing.</p>
+              )}
             </div>
           </div>
         </article>
@@ -101,21 +172,39 @@ function App() {
               <p className="eyebrow">Structured data</p>
               <h2>Review extracted fields</h2>
             </div>
-            <button className="secondary-button" type="button">
-              Save review
+            <button
+              className="secondary-button"
+              disabled={!result || isSaving}
+              onClick={handleSaveReview}
+              type="button"
+            >
+              {isSaving ? "Saving..." : "Save review"}
             </button>
           </div>
 
           <div className="fields-list">
-            {extractedFields.map((field) => (
-              <label className="field-row" key={field.label}>
-                <span>{field.label}</span>
-                <input defaultValue={field.value} />
-                <small>
-                  {field.confidence} confidence · {field.source}
-                </small>
-              </label>
-            ))}
+            {(Object.keys(fieldLabels) as Array<keyof ExtractedDocumentFields>).map((fieldName) => {
+              const field = result?.fields[fieldName];
+
+              return (
+                <label className="field-row" key={fieldName}>
+                  <span>{fieldLabels[fieldName]}</span>
+                  <input
+                    disabled={!result}
+                    onChange={(event) =>
+                      setFieldValues((currentValues) => ({
+                        ...currentValues,
+                        [fieldName]: event.target.value,
+                      }))
+                    }
+                    value={fieldValues[fieldName]}
+                  />
+                  <small>
+                    {field ? `${Math.round(field.confidence * 100)}% confidence · ${field.source}` : "Pending"}
+                  </small>
+                </label>
+              );
+            })}
           </div>
         </article>
       </section>
