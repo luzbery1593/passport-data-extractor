@@ -44,6 +44,17 @@ export async function extractDocument(file: File): Promise<DocumentExtractionRes
   return response.json();
 }
 
+export async function listDocuments(): Promise<DocumentExtractionResponse[]> {
+  const response = await fetch(`${API_BASE_URL}/api/documents`);
+
+  if (!response.ok) {
+    const error = await response.json();
+    throw new Error(error.detail || "Could not load documents.");
+  }
+
+  return response.json();
+}
+
 export async function updateDocumentFields(
   documentId: string,
   fields: Partial<Record<keyof ExtractedDocumentFields, string>>,
@@ -62,4 +73,12 @@ export async function updateDocumentFields(
   }
 
   return response.json();
+}
+
+export function getExportJsonUrl() {
+  return `${API_BASE_URL}/api/documents/export/json`;
+}
+
+export function getExportCsvUrl() {
+  return `${API_BASE_URL}/api/documents/export/csv`;
 }

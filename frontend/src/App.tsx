@@ -1,16 +1,19 @@
-import { ChangeEvent, useMemo, useState } from "react";
-import { FileCheck2, FileSearch, ShieldCheck, UploadCloud } from "lucide-react";
+import { ChangeEvent, useEffect, useRef, useState } from "react";
+import { Download, UploadCloud } from "lucide-react";
 import "./App.css";
 import {
   DocumentExtractionResponse,
   ExtractedDocumentFields,
   extractDocument,
+  getExportCsvUrl,
+  getExportJsonUrl,
+  listDocuments,
   updateDocumentFields,
 } from "./services/documentsApi";
 
 const fieldLabels: Record<keyof ExtractedDocumentFields, string> = {
   full_name: "Full name",
-  document_number: "Document number",
+  document_number: "Passport number",
   date_of_birth: "Date of birth",
   nationality: "Nationality",
   expiration_date: "Expiration date",
@@ -24,26 +27,60 @@ const emptyFieldValues: Record<keyof ExtractedDocumentFields, string> = {
   expiration_date: "",
 };
 
+function getFieldStatus(source?: string) {
+  if (source === "manual") {
+    return "Edited";
+  }
+
+  if (source) {
+    return "Extracted";
+  }
+
+  return "Pending";
+}
+
 function App() {
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [result, setResult] = useState<DocumentExtractionResponse | null>(null);
+  const [documents, setDocuments] = useState<DocumentExtractionResponse[]>([]);
   const [fieldValues, setFieldValues] = useState(emptyFieldValues);
   const [isExtracting, setIsExtracting] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
+  const [saveState, setSaveState] = useState("Ready");
   const [errorMessage, setErrorMessage] = useState("");
+  const hasUserEditedFields = useRef(false);
 
-  const detectedDocument = useMemo(() => {
-    if (!result?.extracted_text) {
-      return "Waiting for upload";
+  useEffect(() => {
+    loadDocumentHistory();
+  }, []);
+
+  useEffect(() => {
+    if (!result || !hasUserEditedFields.current) {
+      return;
     }
 
-    return result.extracted_text.toLowerCase().includes("passport") ||
-      result.extracted_text.toLowerCase().includes("pasaporte")
-      ? "Passport"
-      : "Document";
-  }, [result]);
+    setSaveState("Saving");
+
+    const timeoutId = window.setTimeout(async () => {
+      try {
+        const response = await updateDocumentFields(result.document_id, fieldValues);
+        setResult(response);
+        setDocuments((currentDocuments) =>
+          currentDocuments.map((document) =>
+            document.document_id === response.document_id ? response : document,
+          ),
+        );
+        setSaveState("Saved");
+      } catch (error) {
+        setErrorMessage(error instanceof Error ? error.message : "Unexpected review error.");
+        setSaveState("Error");
+      }
+    }, 700);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [fieldValues, result]);
 
   function syncFields(response: DocumentExtractionResponse) {
+    hasUserEditedFields.current = false;
+
     setFieldValues({
       full_name: response.fields.full_name.value ?? "",
       document_number: response.fields.document_number.value ?? "",
@@ -51,6 +88,19 @@ function App() {
       nationality: response.fields.nationality.value ?? "",
       expiration_date: response.fields.expiration_date.value ?? "",
     });
+
+    window.setTimeout(() => {
+      hasUserEditedFields.current = true;
+    }, 0);
+  }
+
+  async function loadDocumentHistory() {
+    try {
+      const response = await listDocuments();
+      setDocuments(response);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "Could not load saved records.");
+    }
   }
 
   async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
@@ -60,87 +110,61 @@ function App() {
       return;
     }
 
-    setSelectedFile(file);
     setResult(null);
     setErrorMessage("");
     setIsExtracting(true);
+    setSaveState("Processing");
 
     try {
       const response = await extractDocument(file);
       setResult(response);
       syncFields(response);
+      setDocuments((currentDocuments) => [response, ...currentDocuments]);
+      setSaveState("Saved");
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "Unexpected extraction error.");
+      setSaveState("Error");
     } finally {
       setIsExtracting(false);
     }
   }
 
-  async function handleSaveReview() {
-    if (!result) {
-      return;
-    }
-
-    setErrorMessage("");
-    setIsSaving(true);
-
-    try {
-      const response = await updateDocumentFields(result.document_id, fieldValues);
-      setResult(response);
-      syncFields(response);
-    } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "Unexpected review error.");
-    } finally {
-      setIsSaving(false);
-    }
+  function handleFieldChange(fieldName: keyof ExtractedDocumentFields, value: string) {
+    hasUserEditedFields.current = true;
+    setFieldValues((currentValues) => ({
+      ...currentValues,
+      [fieldName]: value,
+    }));
   }
 
   return (
     <main className="app-shell">
       <section className="topbar">
         <div>
-          <p className="eyebrow">Document automation workspace</p>
-          <h1>AI Document Extraction Pipeline</h1>
+          <p className="eyebrow">Passport OCR processing</p>
+          <h1>Passport Data Extractor</h1>
+          <p className="subtitle">Extract and review passport data from PDFs, scans, and images.</p>
         </div>
-        <div className="status-pill">
-          <ShieldCheck size={18} />
-          Local processing demo
+
+        <div className="topbar-actions">
+          <a className="export-button" href={getExportCsvUrl()}>
+            <Download size={17} />
+            CSV
+          </a>
+          <a className="export-button" href={getExportJsonUrl()}>
+            <Download size={17} />
+            JSON
+          </a>
         </div>
-      </section>
-
-      <section className="metrics-grid">
-        <article className="metric-card">
-          <FileSearch size={22} />
-          <div>
-            <span>Extraction method</span>
-            <strong>{result?.extraction_method.replaceAll("_", " ") ?? "No document yet"}</strong>
-          </div>
-        </article>
-
-        <article className="metric-card">
-          <FileCheck2 size={22} />
-          <div>
-            <span>Detected document</span>
-            <strong>{detectedDocument}</strong>
-          </div>
-        </article>
-
-        <article className="metric-card">
-          <ShieldCheck size={22} />
-          <div>
-            <span>Review status</span>
-            <strong>{result?.status ?? "Pending"}</strong>
-          </div>
-        </article>
       </section>
 
       <section className="workspace-grid">
         <article className="upload-panel">
           <label className="upload-box">
-            <UploadCloud size={40} />
-            <h2>{isExtracting ? "Processing document" : "Upload a document"}</h2>
+            <UploadCloud size={38} />
+            <h2>{isExtracting ? "Processing passport" : "Upload passport"}</h2>
             <p>PDF, JPG, PNG, TIFF, BMP, WEBP, HEIC or HEIF</p>
-            <span className="upload-button">{isExtracting ? "Reading file..." : "Choose file"}</span>
+            <span className="upload-button">{isExtracting ? "Reading file" : "Choose file"}</span>
             <input
               accept=".pdf,.jpg,.jpeg,.png,.tif,.tiff,.bmp,.webp,.heic,.heif"
               disabled={isExtracting}
@@ -151,35 +175,19 @@ function App() {
 
           {errorMessage ? <p className="error-message">{errorMessage}</p> : null}
 
-          <div className="document-preview">
-            <div className="preview-header">
-              <span>Current file</span>
-              <strong>{selectedFile?.name ?? "No file selected"}</strong>
-            </div>
-            <div className="preview-body">
-              {result?.extracted_text ? (
-                <p>{result.extracted_text}</p>
-              ) : (
-                <p>Extracted text will appear here after processing.</p>
-              )}
-            </div>
+          <div className="record-note">
+            <strong>Automatic record keeping</strong>
+            <span>Reviewed passport records are saved internally and can be exported as CSV or JSON.</span>
           </div>
         </article>
 
         <article className="review-panel">
           <div className="panel-header">
             <div>
-              <p className="eyebrow">Structured data</p>
-              <h2>Review extracted fields</h2>
+              <p className="eyebrow">Review workspace</p>
+              <h2>Passport fields</h2>
             </div>
-            <button
-              className="secondary-button"
-              disabled={!result || isSaving}
-              onClick={handleSaveReview}
-              type="button"
-            >
-              {isSaving ? "Saving..." : "Save review"}
-            </button>
+            <span className="review-badge">{result ? saveState : "Waiting for passport"}</span>
           </div>
 
           <div className="fields-list">
@@ -191,17 +199,10 @@ function App() {
                   <span>{fieldLabels[fieldName]}</span>
                   <input
                     disabled={!result}
-                    onChange={(event) =>
-                      setFieldValues((currentValues) => ({
-                        ...currentValues,
-                        [fieldName]: event.target.value,
-                      }))
-                    }
+                    onChange={(event) => handleFieldChange(fieldName, event.target.value)}
                     value={fieldValues[fieldName]}
                   />
-                  <small>
-                    {field ? `${Math.round(field.confidence * 100)}% confidence · ${field.source}` : "Pending"}
-                  </small>
+                  <small>{getFieldStatus(field?.source)}</small>
                 </label>
               );
             })}
