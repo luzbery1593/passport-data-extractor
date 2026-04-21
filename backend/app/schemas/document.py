@@ -4,6 +4,7 @@ from app.schemas.extracted_fields import ExtractedDocumentFields
 
 
 class DocumentExtractionResponse(BaseModel):
+    document_id: str
     filename: str
     content_type: str | None
     size_bytes: int
