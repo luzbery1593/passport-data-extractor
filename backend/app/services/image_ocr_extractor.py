@@ -29,11 +29,15 @@ def _preprocess_image(image: np.ndarray) -> np.ndarray:
     return thresholded
 
 
-def extract_text_from_image_bytes(file_bytes: bytes, language: str = "spa+eng") -> str:
-    image = _load_image_from_bytes(file_bytes)
+def extract_text_from_image_array(image: np.ndarray, language: str = "spa+eng") -> str:
     processed_image = _preprocess_image(image)
     pil_image = Image.fromarray(processed_image)
-
     text = pytesseract.image_to_string(pil_image, lang=language)
 
     return text.strip()
+
+
+def extract_text_from_image_bytes(file_bytes: bytes, language: str = "spa+eng") -> str:
+    image = _load_image_from_bytes(file_bytes)
+
+    return extract_text_from_image_array(image, language)

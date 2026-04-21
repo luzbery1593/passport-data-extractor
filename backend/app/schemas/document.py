@@ -1,5 +1,7 @@
 from pydantic import BaseModel
 
+from app.schemas.extracted_fields import ExtractedDocumentFields
+
 
 class DocumentExtractionResponse(BaseModel):
     filename: str
@@ -9,3 +11,4 @@ class DocumentExtractionResponse(BaseModel):
     status: str
     extracted_text: str
     text_length: int
+    fields: ExtractedDocumentFields

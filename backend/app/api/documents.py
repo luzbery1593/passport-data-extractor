@@ -2,6 +2,7 @@ from fastapi import APIRouter, File, HTTPException, UploadFile, status
 
 from app.core.file_validation import ALLOWED_DOCUMENT_EXTENSIONS, get_file_extension, is_allowed_document
 from app.schemas.document import DocumentExtractionResponse
+from app.services.field_extractor import extract_structured_fields
 from app.services.image_ocr_extractor import extract_text_from_image_bytes
 from app.services.pdf_text_extractor import extract_text_from_pdf_bytes
 
@@ -43,6 +44,8 @@ async def extract_document(file: UploadFile = File(...)):
             detail=str(error),
         ) from error
 
+    fields = extract_structured_fields(extracted_text)
+
     return DocumentExtractionResponse(
         filename=file.filename,
         content_type=file.content_type,
@@ -51,4 +54,5 @@ async def extract_document(file: UploadFile = File(...)):
         status="processed",
         extracted_text=extracted_text,
         text_length=len(extracted_text),
+        fields=fields,
     )
