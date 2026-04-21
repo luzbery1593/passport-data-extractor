@@ -1,4 +1,8 @@
-from fastapi import APIRouter, File, HTTPException, UploadFile, status
+import csv
+import io
+import json
+
+from fastapi import APIRouter, File, HTTPException, Response, UploadFile, status
 
 from app.core.file_validation import ALLOWED_DOCUMENT_EXTENSIONS, get_file_extension, is_allowed_document
 from app.schemas.document import DocumentExtractionResponse
@@ -81,6 +85,62 @@ def list_document_results():
     results = list_extraction_results()
 
     return [DocumentExtractionResponse(**result) for result in results]
+
+
+@router.get("/export/json")
+def export_document_results_json():
+    results = list_extraction_results()
+    content = json.dumps(results, indent=2)
+
+    return Response(
+        content=content,
+        media_type="application/json",
+        headers={"Content-Disposition": "attachment; filename=document-results.json"},
+    )
+
+
+@router.get("/export/csv")
+def export_document_results_csv():
+    results = list_extraction_results()
+    output = io.StringIO()
+
+    fieldnames = [
+        "document_id",
+        "filename",
+        "status",
+        "extraction_method",
+        "full_name",
+        "document_number",
+        "date_of_birth",
+        "nationality",
+        "expiration_date",
+    ]
+
+    writer = csv.DictWriter(output, fieldnames=fieldnames)
+    writer.writeheader()
+
+    for result in results:
+        fields = result.get("fields", {})
+
+        writer.writerow(
+            {
+                "document_id": result.get("document_id"),
+                "filename": result.get("filename"),
+                "status": result.get("status"),
+                "extraction_method": result.get("extraction_method"),
+                "full_name": fields.get("full_name", {}).get("value"),
+                "document_number": fields.get("document_number", {}).get("value"),
+                "date_of_birth": fields.get("date_of_birth", {}).get("value"),
+                "nationality": fields.get("nationality", {}).get("value"),
+                "expiration_date": fields.get("expiration_date", {}).get("value"),
+            }
+        )
+
+    return Response(
+        content=output.getvalue(),
+        media_type="text/csv",
+        headers={"Content-Disposition": "attachment; filename=document-results.csv"},
+    )
 
 
 @router.get("/{document_id}", response_model=DocumentExtractionResponse)
