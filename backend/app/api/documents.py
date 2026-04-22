@@ -16,6 +16,7 @@ from app.services.document_storage import (
 )
 from app.services.field_extractor import extract_structured_fields
 from app.services.image_ocr_extractor import extract_text_from_image_bytes
+from app.services.passport_mrz_reader import read_passport_mrz_from_document
 from app.services.pdf_text_extractor import extract_text_from_pdf_bytes
 
 router = APIRouter(prefix="/api/documents", tags=["documents"])
@@ -31,6 +32,21 @@ IMAGE_EXTENSIONS = {
 }
 
 
+def _merge_passport_mrz_fields(response: DocumentExtractionResponse, mrz_fields: dict[str, str | None]) -> None:
+    if not mrz_fields:
+        return
+
+    for field_name, value in mrz_fields.items():
+        if not value or not hasattr(response.fields, field_name):
+            continue
+
+        setattr(
+            response.fields,
+            field_name,
+            ExtractedField(value=value, confidence=0.97, source="passporteye"),
+        )
+
+
 @router.post("/extract", response_model=DocumentExtractionResponse)
 async def extract_document(file: UploadFile = File(...)):
     if not file.filename or not is_allowed_document(file.filename):
@@ -44,6 +60,8 @@ async def extract_document(file: UploadFile = File(...)):
     extension = get_file_extension(file.filename)
     document_id = create_document_id()
     save_uploaded_document(document_id, file.filename, content)
+
+    passport_mrz_fields = read_passport_mrz_from_document(file.filename, content)
 
     extracted_text = ""
     extraction_method = "unsupported"
@@ -69,12 +87,13 @@ async def extract_document(file: UploadFile = File(...)):
         size_bytes=len(content),
         extension=extension,
         status="processed",
-        extraction_method=extraction_method,
+        extraction_method="passporteye_mrz" if passport_mrz_fields else extraction_method,
         extracted_text=extracted_text,
         text_length=len(extracted_text),
         fields=fields,
     )
 
+    _merge_passport_mrz_fields(response, passport_mrz_fields)
     save_extraction_result(document_id, response.model_dump())
 
     return response
@@ -95,7 +114,7 @@ def export_document_results_json():
     return Response(
         content=content,
         media_type="application/json",
-        headers={"Content-Disposition": "attachment; filename=document-results.json"},
+        headers={"Content-Disposition": "attachment; filename=passport-results.json"},
     )
 
 
@@ -110,7 +129,7 @@ def export_document_results_csv():
         "status",
         "extraction_method",
         "full_name",
-        "document_number",
+        "passport_number",
         "date_of_birth",
         "nationality",
         "expiration_date",
@@ -129,7 +148,7 @@ def export_document_results_csv():
                 "status": result.get("status"),
                 "extraction_method": result.get("extraction_method"),
                 "full_name": fields.get("full_name", {}).get("value"),
-                "document_number": fields.get("document_number", {}).get("value"),
+                "passport_number": fields.get("document_number", {}).get("value"),
                 "date_of_birth": fields.get("date_of_birth", {}).get("value"),
                 "nationality": fields.get("nationality", {}).get("value"),
                 "expiration_date": fields.get("expiration_date", {}).get("value"),
@@ -139,7 +158,7 @@ def export_document_results_csv():
     return Response(
         content=output.getvalue(),
         media_type="text/csv",
-        headers={"Content-Disposition": "attachment; filename=document-results.csv"},
+        headers={"Content-Disposition": "attachment; filename=passport-results.csv"},
     )
 
 
