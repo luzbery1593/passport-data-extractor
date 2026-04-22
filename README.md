@@ -1,6 +1,7 @@
 # Passport Data Extractor
 
 <img width="1562" height="854" alt="image" src="https://github.com/user-attachments/assets/3bd49ec8-fdd8-4e1c-baa0-1af803f42abe" />
+#Clean passport review interface with autosave and CSV/JSON export.
 
 
 A passport OCR and MRZ extraction system for processing passport PDFs, scanned documents, image-based documents, and multi-page passport PDFs.
@@ -16,6 +17,7 @@ It processes uploaded passport files, extracts MRZ and OCR data, validates key f
 The backend supports both single-document extraction and multi-page PDF extraction. When a PDF contains multiple passport pages, each page is processed as an individual passport record with its own document ID.
 
 <img width="1101" height="370" alt="image" src="https://github.com/user-attachments/assets/de468c23-9fc8-453b-a84c-21feef498dcf" />
+#Docker Compose running backend and frontend services.
 
 
 ## Features
