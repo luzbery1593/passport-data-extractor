@@ -4,6 +4,7 @@
 #Clean passport review interface with autosave and CSV/JSON export.
 
 
+
 A passport OCR and MRZ extraction system for processing passport PDFs, scanned documents, image-based documents, and multi-page passport PDFs.
 
 The project extracts structured passport data, validates MRZ fields, supports manual review, saves processed records internally, and exports reviewed data as CSV or JSON.
@@ -18,6 +19,7 @@ The backend supports both single-document extraction and multi-page PDF extracti
 
 <img width="1101" height="370" alt="image" src="https://github.com/user-attachments/assets/de468c23-9fc8-453b-a84c-21feef498dcf" />
 #Docker Compose running backend and frontend services.
+
 
 
 ## Features
