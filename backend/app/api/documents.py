@@ -5,6 +5,7 @@ import json
 from fastapi import APIRouter, File, HTTPException, Response, UploadFile, status
 
 from app.core.file_validation import ALLOWED_DOCUMENT_EXTENSIONS, get_file_extension, is_allowed_document
+from app.schemas.batch import PageExtractionError, PageExtractionResult, PdfPagesExtractionResponse
 from app.schemas.document import DocumentExtractionResponse
 from app.schemas.extracted_fields import DocumentFieldsUpdate, ExtractedField
 from app.services.document_storage import (
@@ -17,6 +18,7 @@ from app.services.document_storage import (
 from app.services.field_extractor import extract_structured_fields
 from app.services.image_ocr_extractor import extract_text_from_image_bytes
 from app.services.passport_mrz_reader import read_passport_mrz_from_document
+from app.services.pdf_page_processor import render_pdf_pages_to_images
 from app.services.pdf_text_extractor import extract_text_from_pdf_bytes
 
 router = APIRouter(prefix="/api/documents", tags=["documents"])
@@ -47,43 +49,32 @@ def _merge_passport_mrz_fields(response: DocumentExtractionResponse, mrz_fields:
         )
 
 
-@router.post("/extract", response_model=DocumentExtractionResponse)
-async def extract_document(file: UploadFile = File(...)):
-    if not file.filename or not is_allowed_document(file.filename):
+def _process_document_upload(filename: str, content_type: str | None, content: bytes) -> DocumentExtractionResponse:
+    if not filename or not is_allowed_document(filename):
         allowed_extensions = ", ".join(sorted(ALLOWED_DOCUMENT_EXTENSIONS))
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Unsupported file type. Allowed extensions: {allowed_extensions}",
-        )
+        raise ValueError(f"Unsupported file type. Allowed extensions: {allowed_extensions}")
 
-    content = await file.read()
-    extension = get_file_extension(file.filename)
+    extension = get_file_extension(filename)
     document_id = create_document_id()
-    save_uploaded_document(document_id, file.filename, content)
+    save_uploaded_document(document_id, filename, content)
 
-    passport_mrz_fields = read_passport_mrz_from_document(file.filename, content)
+    passport_mrz_fields = read_passport_mrz_from_document(filename, content)
 
     extracted_text = ""
     extraction_method = "unsupported"
 
-    try:
-        if extension == ".pdf":
-            extracted_text, extraction_method = extract_text_from_pdf_bytes(content)
-        elif extension in IMAGE_EXTENSIONS:
-            extracted_text = extract_text_from_image_bytes(content)
-            extraction_method = "image_ocr"
-    except ValueError as error:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=str(error),
-        ) from error
+    if extension == ".pdf":
+        extracted_text, extraction_method = extract_text_from_pdf_bytes(content)
+    elif extension in IMAGE_EXTENSIONS:
+        extracted_text = extract_text_from_image_bytes(content)
+        extraction_method = "image_ocr"
 
     fields = extract_structured_fields(extracted_text)
 
     response = DocumentExtractionResponse(
         document_id=document_id,
-        filename=file.filename,
-        content_type=file.content_type,
+        filename=filename,
+        content_type=content_type,
         size_bytes=len(content),
         extension=extension,
         status="processed",
@@ -97,6 +88,63 @@ async def extract_document(file: UploadFile = File(...)):
     save_extraction_result(document_id, response.model_dump())
 
     return response
+
+
+@router.post("/extract", response_model=DocumentExtractionResponse)
+async def extract_document(file: UploadFile = File(...)):
+    content = await file.read()
+
+    try:
+        return _process_document_upload(file.filename or "", file.content_type, content)
+    except ValueError as error:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(error),
+        ) from error
+
+
+@router.post("/extract-pdf-pages", response_model=PdfPagesExtractionResponse)
+async def extract_pdf_pages(file: UploadFile = File(...)):
+    if not file.filename or get_file_extension(file.filename) != ".pdf":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Only PDF files are supported for page extraction.",
+        )
+
+    content = await file.read()
+
+    try:
+        rendered_pages = render_pdf_pages_to_images(content)
+    except Exception as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"Could not render PDF pages: {error}",
+        ) from error
+
+    results: list[PageExtractionResult] = []
+    errors: list[PageExtractionError] = []
+
+    for page_number, page_image_bytes in rendered_pages:
+        page_filename = f"{file.filename}-page-{page_number}.png"
+
+        try:
+            result = _process_document_upload(
+                filename=page_filename,
+                content_type="image/png",
+                content=page_image_bytes,
+            )
+            results.append(PageExtractionResult(page_number=page_number, result=result))
+        except Exception as error:
+            errors.append(PageExtractionError(page_number=page_number, error=str(error)))
+
+    return PdfPagesExtractionResponse(
+        filename=file.filename,
+        total_pages=len(rendered_pages),
+        processed=len(results),
+        failed=len(errors),
+        results=results,
+        errors=errors,
+    )
 
 
 @router.get("", response_model=list[DocumentExtractionResponse])
