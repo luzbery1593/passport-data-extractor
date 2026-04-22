@@ -92,7 +92,7 @@ h2 {
 }
 
 .subtitle {
-  max-width: 560px;
+  max-width: 600px;
   margin-bottom: 0;
   color: #5c6663;
   font-size: 1rem;
@@ -160,7 +160,7 @@ h2 {
 }
 
 .upload-box p {
-  max-width: 320px;
+  max-width: 340px;
   margin-bottom: 18px;
   color: #66706d;
   line-height: 1.5;
@@ -206,6 +206,51 @@ h2 {
   color: #66706d;
   font-size: 0.9rem;
   line-height: 1.45;
+}
+
+.document-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.document-list .eyebrow {
+  margin-bottom: 2px;
+}
+
+.document-list-item {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  min-height: 58px;
+  padding: 12px;
+  border: 1px solid rgba(24, 30, 34, 0.08);
+  border-radius: 8px;
+  background: #ffffff;
+  color: #171b1f;
+  text-align: left;
+}
+
+.document-list-item:hover,
+.document-list-item-active {
+  border-color: rgba(34, 61, 54, 0.35);
+  background: #f5f8f5;
+}
+
+.document-list-item span,
+.document-list-item small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.document-list-item span {
+  font-weight: 800;
+}
+
+.document-list-item small {
+  color: #66706d;
+  font-size: 0.8rem;
 }
 
 .panel-header {
@@ -279,14 +324,24 @@ h2 {
   font-weight: 800;
 }
 
-.error-message {
+.error-message,
+.success-message {
   margin: 14px 0 0;
   padding: 12px 14px;
-  border: 1px solid rgba(150, 45, 45, 0.22);
   border-radius: 8px;
+  font-weight: 700;
+}
+
+.error-message {
+  border: 1px solid rgba(150, 45, 45, 0.22);
   background: #fff3f1;
   color: #8b2d2d;
-  font-weight: 700;
+}
+
+.success-message {
+  border: 1px solid rgba(34, 100, 72, 0.18);
+  background: #eff8f1;
+  color: #245a3f;
 }
 
 @media (max-width: 900px) {

@@ -5,6 +5,7 @@ import {
   DocumentExtractionResponse,
   ExtractedDocumentFields,
   extractDocument,
+  extractPdfPages,
   getExportCsvUrl,
   getExportJsonUrl,
   listDocuments,
@@ -39,6 +40,10 @@ function getFieldStatus(source?: string) {
   return "Pending";
 }
 
+function isPdfFile(file: File) {
+  return file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+}
+
 function App() {
   const [result, setResult] = useState<DocumentExtractionResponse | null>(null);
   const [documents, setDocuments] = useState<DocumentExtractionResponse[]>([]);
@@ -46,6 +51,7 @@ function App() {
   const [isExtracting, setIsExtracting] = useState(false);
   const [saveState, setSaveState] = useState("Ready");
   const [errorMessage, setErrorMessage] = useState("");
+  const [batchSummary, setBatchSummary] = useState("");
   const hasUserEditedFields = useRef(false);
 
   useEffect(() => {
@@ -111,21 +117,43 @@ function App() {
     }
 
     setResult(null);
+    setBatchSummary("");
     setErrorMessage("");
     setIsExtracting(true);
     setSaveState("Processing");
 
     try {
-      const response = await extractDocument(file);
-      setResult(response);
-      syncFields(response);
-      setDocuments((currentDocuments) => [response, ...currentDocuments]);
+      if (isPdfFile(file)) {
+        const response = await extractPdfPages(file);
+        const pageResults = response.results.map((pageResult) => pageResult.result);
+
+        setDocuments((currentDocuments) => [...pageResults, ...currentDocuments]);
+
+        if (pageResults[0]) {
+          setResult(pageResults[0]);
+          syncFields(pageResults[0]);
+        }
+
+        setBatchSummary(
+          `${response.processed} of ${response.total_pages} passport page${
+            response.total_pages === 1 ? "" : "s"
+          } processed`,
+        );
+      } else {
+        const response = await extractDocument(file);
+        setResult(response);
+        syncFields(response);
+        setDocuments((currentDocuments) => [response, ...currentDocuments]);
+        setBatchSummary("1 passport image processed");
+      }
+
       setSaveState("Saved");
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "Unexpected extraction error.");
       setSaveState("Error");
     } finally {
       setIsExtracting(false);
+      event.target.value = "";
     }
   }
 
@@ -137,13 +165,22 @@ function App() {
     }));
   }
 
+  function handleDocumentSelect(document: DocumentExtractionResponse) {
+    setResult(document);
+    setErrorMessage("");
+    setSaveState(document.status === "reviewed" ? "Saved" : "Ready");
+    syncFields(document);
+  }
+
   return (
     <main className="app-shell">
       <section className="topbar">
         <div>
           <p className="eyebrow">Passport OCR processing</p>
           <h1>Passport Data Extractor</h1>
-          <p className="subtitle">Extract and review passport data from PDFs, scans, and images.</p>
+          <p className="subtitle">
+            Extract and review passport data from images, scans, and multi-page PDFs.
+          </p>
         </div>
 
         <div className="topbar-actions">
@@ -163,7 +200,7 @@ function App() {
           <label className="upload-box">
             <UploadCloud size={38} />
             <h2>{isExtracting ? "Processing passport" : "Upload passport"}</h2>
-            <p>PDF, JPG, PNG, TIFF, BMP, WEBP, HEIC or HEIF</p>
+            <p>Single images, scanned PDFs, or multi-page passport PDFs</p>
             <span className="upload-button">{isExtracting ? "Reading file" : "Choose file"}</span>
             <input
               accept=".pdf,.jpg,.jpeg,.png,.tif,.tiff,.bmp,.webp,.heic,.heif"
@@ -174,11 +211,33 @@ function App() {
           </label>
 
           {errorMessage ? <p className="error-message">{errorMessage}</p> : null}
+          {batchSummary ? <p className="success-message">{batchSummary}</p> : null}
 
           <div className="record-note">
             <strong>Automatic record keeping</strong>
-            <span>Reviewed passport records are saved internally and can be exported as CSV or JSON.</span>
+            <span>
+              Each passport page is saved as an individual record and can be exported as CSV or JSON.
+            </span>
           </div>
+
+          {documents.length ? (
+            <div className="document-list">
+              <p className="eyebrow">Recent records</p>
+              {documents.slice(0, 6).map((document) => (
+                <button
+                  className={`document-list-item ${
+                    result?.document_id === document.document_id ? "document-list-item-active" : ""
+                  }`}
+                  key={document.document_id}
+                  onClick={() => handleDocumentSelect(document)}
+                  type="button"
+                >
+                  <span>{document.filename}</span>
+                  <small>{document.fields.document_number.value ?? "Pending passport number"}</small>
+                </button>
+              ))}
+            </div>
+          ) : null}
         </article>
 
         <article className="review-panel">

@@ -25,6 +25,23 @@ export type DocumentExtractionResponse = {
   fields: ExtractedDocumentFields;
 };
 
+export type PageExtractionResult = {
+  page_number: number;
+  result: DocumentExtractionResponse;
+};
+
+export type PdfPagesExtractionResponse = {
+  filename: string;
+  total_pages: number;
+  processed: number;
+  failed: number;
+  results: PageExtractionResult[];
+  errors: Array<{
+    page_number: number;
+    error: string;
+  }>;
+};
+
 const API_BASE_URL = "http://127.0.0.1:8000";
 
 export async function extractDocument(file: File): Promise<DocumentExtractionResponse> {
@@ -39,6 +56,23 @@ export async function extractDocument(file: File): Promise<DocumentExtractionRes
   if (!response.ok) {
     const error = await response.json();
     throw new Error(error.detail || "Could not extract document.");
+  }
+
+  return response.json();
+}
+
+export async function extractPdfPages(file: File): Promise<PdfPagesExtractionResponse> {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  const response = await fetch(`${API_BASE_URL}/api/documents/extract-pdf-pages`, {
+    method: "POST",
+    body: formData,
+  });
+
+  if (!response.ok) {
+    const error = await response.json();
+    throw new Error(error.detail || "Could not extract PDF pages.");
   }
 
   return response.json();
